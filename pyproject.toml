@@ -1,0 +1,101 @@
+[project]
+name = "bc15102-be"
+version = "0.1.0"
+description = "AgriGuard AI backend for intelligent citrus pest monitoring and early warning."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.168.3,<1",
+    "uvicorn[standard]>=0.58.0,<1",
+    "starlette>=1.10.0,<2",
+    "pydantic>=2.14.4,<3",
+    "pydantic-settings>=2.16.4,<3",
+    "sqlalchemy[asyncio]>=2.1.10,<3",
+    "asyncpg>=0.32.0,<1",
+    "alembic>=1.20.1,<2",
+    "loguru>=0.8.0,<1",
+    "minio>=7.2.20,<8",
+    "torch>=2.16.0,<3",
+    "torchvision>=0.29.2,<1",
+    "ultralytics==8.4.182",
+    "pillow>=13.0.0,<14",
+    "python-multipart>=0.0.37",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0,<10",
+    "pytest-asyncio>=1.5.0,<2",
+    "pytest-cov>=7.1.0,<8",
+    "httpx>=0.29.0,<1",
+    "ruff>=0.17.8,<0.18",
+    "mypy>=2.5.0,<3",
+]
+
+[tool.uv]
+# Virtual project: dependencies are managed by uv, the project itself is not
+# built or installed as a package.
+package = false
+
+# PyTorch CPU wheels (AI_DEVICE=cpu): avoids pulling multi-GB CUDA packages on
+# Linux/Docker. Explicit: only torch/torchvision are resolved from this index.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+# ==========================================================
+# Ruff
+# ==========================================================
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+# Ruff's default excludes (.venv, .git, caches, build, dist, ...) stay active.
+extend-exclude = [
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    "htmlcov",
+    "logs",
+    "outputs",
+    "uploads",
+    "tmp",
+    "temp",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",     # pycodestyle errors
+    "F",     # Pyflakes
+    "W",     # pycodestyle warnings
+    "I",     # import sorting
+    "UP",    # pyupgrade
+    "B",     # flake8-bugbear
+    "SIM",   # flake8-simplify
+    "ASYNC", # async code checks
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["configs", "src", "tests", "scripts"]
+# The local alembic/ directory holds migration scripts, not the alembic package.
+known-third-party = ["alembic"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"
+
+# ==========================================================
+# Mypy
+# ==========================================================
+[tool.mypy]
+python_version = "3.12"
+strict = true
+show_error_codes = true
+warn_unused_configs = true
+plugins = ["pydantic.mypy"]
+files = ["configs", "src", "tests", "scripts", "alembic/env.py", "alembic/versions"]

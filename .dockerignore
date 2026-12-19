@@ -1,0 +1,11 @@
+# Keep the build context small and free of secrets, local state and model weights.
+**
+!pyproject.toml
+!uv.lock
+!alembic.ini
+!alembic/
+!configs/
+!src/
+!docker/backend-entrypoint.sh
+**/__pycache__/
+**/*.py[cod]

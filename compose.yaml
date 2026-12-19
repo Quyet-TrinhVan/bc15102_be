@@ -1,0 +1,143 @@
+# AgriGuard AI local stack: backend + PostgreSQL + MinIO (+ one-shot storage bootstrap).
+#
+# Values come from `.env` (or `--env-file <file>`); secrets have no defaults.
+# Every port is bound to 127.0.0.1 only. Data lives in named volumes.
+#
+#   docker compose up -d postgres minio
+#   docker compose --profile bootstrap run --rm storage-bootstrap
+#   docker compose run --rm backend alembic upgrade head
+#   docker compose up -d backend
+#   uv run python -m scripts.import_sample_images   # host (scripts/ is not in the image)
+#
+# Never use `docker compose down -v` on a stack whose data must be kept.
+
+name: agriguard
+
+x-backend-environment: &backend-environment
+  APP_ENV: ${APP_ENV:-development}
+  DEBUG: ${DEBUG:-false}
+  API_DOCS_ENABLED: ${API_DOCS_ENABLED:-}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  LOG_COLORIZE: "false"  # plain lines for `docker logs`
+  LOG_JSON: ${LOG_JSON:-false}
+  DB_HOST: postgres
+  DB_PORT: "5432"
+  DB_NAME: ${DB_NAME:?DB_NAME is required}
+  DB_USER: ${DB_USER:?DB_USER is required}
+  DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+  CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173,https://agriguard-ai.agriguard.workers.dev}
+  CORS_ALLOW_CREDENTIALS: ${CORS_ALLOW_CREDENTIALS:-false}
+  # Demo authentication (BE-06): accounts and passwords come from the env file only.
+  DEMO_AUTH_ENABLED: ${DEMO_AUTH_ENABLED:-false}
+  DEMO_AUTH_SESSION_TTL_SECONDS: ${DEMO_AUTH_SESSION_TTL_SECONDS:-86400}
+  DEMO_AUTH_REMEMBER_TTL_SECONDS: ${DEMO_AUTH_REMEMBER_TTL_SECONDS:-604800}
+  DEMO_AUTH_MAX_SESSIONS: ${DEMO_AUTH_MAX_SESSIONS:-200}
+  DEMO_AUTH_LOGIN_MAX_FAILURES: ${DEMO_AUTH_LOGIN_MAX_FAILURES:-5}
+  DEMO_AUTH_LOGIN_WINDOW_SECONDS: ${DEMO_AUTH_LOGIN_WINDOW_SECONDS:-300}
+  # Historical demo observations (BE-10A.1): off unless set; refused in production.
+  DEMO_HISTORICAL_OBSERVATIONS_ENABLED: ${DEMO_HISTORICAL_OBSERVATIONS_ENABLED:-false}
+  DEMO_ADMIN_EMAIL: ${DEMO_ADMIN_EMAIL:-admin@agriguard.demo}
+  DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:-}
+  DEMO_FARMER_EMAIL: ${DEMO_FARMER_EMAIL:-farmer@agriguard.demo}
+  DEMO_FARMER_PASSWORD: ${DEMO_FARMER_PASSWORD:-}
+  DEMO_TECHNICIAN_EMAIL: ${DEMO_TECHNICIAN_EMAIL:-technician@agriguard.demo}
+  DEMO_TECHNICIAN_PASSWORD: ${DEMO_TECHNICIAN_PASSWORD:-}
+  # AI inference (BE-07): the checkpoint is mounted read-only (backend volumes).
+  AI_ENABLED: ${AI_ENABLED:-false}
+  AI_MODEL_PATH: models/yolo/v3/best.pt
+  AI_DEVICE: cpu
+  AI_INFERENCE_TIMEOUT_SECONDS: ${AI_INFERENCE_TIMEOUT_SECONDS:-30}
+  MAX_UPLOAD_SIZE_MB: ${MAX_UPLOAD_SIZE_MB:-10}
+  # Signed image URLs (OD-10): the browser loads images from the backend only.
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://127.0.0.1:8000}
+  IMAGE_URL_SECRET: ${IMAGE_URL_SECRET:-}
+  IMAGE_URL_TTL_SECONDS: ${IMAGE_URL_TTL_SECONDS:-900}
+  MINIO_ENDPOINT: minio:9000
+  MINIO_SECURE: "false"
+  MINIO_REGION: ${MINIO_REGION:-us-east-1}
+  MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?MINIO_ACCESS_KEY is required}
+  MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?MINIO_SECRET_KEY is required}
+  MINIO_BUCKET_ORIGINALS: ${MINIO_BUCKET_ORIGINALS:-agriguard-originals}
+  MINIO_BUCKET_DETECTIONS: ${MINIO_BUCKET_DETECTIONS:-agriguard-detections}
+  MINIO_BUCKET_REPORTS: ${MINIO_BUCKET_REPORTS:-agriguard-reports}
+  MINIO_PUBLIC_ENDPOINT: ${MINIO_PUBLIC_ENDPOINT:-localhost:9010}
+  MINIO_PUBLIC_SECURE: ${MINIO_PUBLIC_SECURE:-false}
+  MINIO_PRESIGNED_URL_TTL_SECONDS: ${MINIO_PRESIGNED_URL_TTL_SECONDS:-3600}
+
+services:
+  postgres:
+    image: postgres:16.14-alpine@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:?DB_NAME is required}
+      POSTGRES_USER: ${DB_USER:?DB_USER is required}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5442}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [agriguard]
+
+  minio:
+    image: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z@sha256:a1ea29fa28355559ef137d71fc570e508a214ec84ff8083e39bc5428980b015e
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "127.0.0.1:${MINIO_API_HOST_PORT:-9010}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_HOST_PORT:-9011}:9001"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [agriguard]
+
+  # One-shot job (not started by `up`): buckets, private access, app user/policy.
+  storage-bootstrap:
+    profiles: ["bootstrap"]
+    image: agriguard-backend:local
+    build: .
+    restart: "no"
+    command: ["python", "-m", "src.infrastructure.storage.bootstrap"]
+    environment:
+      <<: *backend-environment
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks: [agriguard]
+
+  backend:
+    image: agriguard-backend:local
+    build: .
+    restart: unless-stopped
+    environment: *backend-environment
+    volumes:
+      # Read-only model mount: the checkpoint is never copied into the image.
+      - ./models:/app/models:ro
+    ports:
+      - "127.0.0.1:${BACKEND_HOST_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks: [agriguard]
+
+volumes:
+  postgres_data:
+  minio_data:
+
+networks:
+  agriguard:
