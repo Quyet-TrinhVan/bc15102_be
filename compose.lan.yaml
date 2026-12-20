@@ -1,0 +1,15 @@
+# Mở backend dev ra mạng LAN để test trên điện thoại thật (Expo Go / bản build).
+# Mỗi máy khai báo trong .env (không commit) địa chỉ điện thoại dùng để tải ảnh, ví dụ:
+#   LAN_PUBLIC_BASE_URL=http://<tên-máy>.local:8000      (tên máy: scutil --get LocalHostName)
+# Áp dụng TƯỜNG MINH (không phải compose.override.yaml, để không ảnh hưởng test stack):
+#   docker compose -f compose.yaml -f compose.lan.yaml up -d --no-deps --no-build backend
+# Trở lại chỉ localhost:
+#   docker compose up -d --no-deps --no-build backend
+# Cảnh báo: mọi thiết bị trong cùng Wi-Fi đều truy cập được API. Chỉ dùng trên mạng tin cậy.
+services:
+  backend:
+    ports: !override
+      - "0.0.0.0:${BACKEND_HOST_PORT:-8000}:8000"
+    environment:
+      # URL ảnh ký do backend tạo phải là địa chỉ điện thoại truy cập được (tên Bonjour của Mac).
+      PUBLIC_BASE_URL: ${LAN_PUBLIC_BASE_URL:?Khai báo LAN_PUBLIC_BASE_URL trong .env, ví dụ http://<tên-máy>.local:8000}
