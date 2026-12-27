@@ -39,7 +39,7 @@ NORMAL, WATCH, WARNING, CRITICAL = (
     RiskLevel.WARNING,
     RiskLevel.CRITICAL,
 )
-DEMO = [(NORMAL, 0), (WATCH, 3), (WARNING, 5), (CRITICAL, 7)]
+DEMO = [(NORMAL, 0), (WATCH, 5), (CRITICAL, 7)]
 
 
 # ------------------------------------------------------------------ thresholds
@@ -50,12 +50,13 @@ def test_demo_default_thresholds_are_valid() -> None:
 @pytest.mark.parametrize(
     "items",
     [
-        [(NORMAL, 0), (WATCH, 3), (WARNING, 5)],  # missing level
+        [(NORMAL, 0), (WATCH, 5)],  # missing level
         [(NORMAL, 0), (WATCH, 3), (WATCH, 4), (CRITICAL, 7)],  # duplicate level
-        [(NORMAL, 1), (WATCH, 3), (WARNING, 5), (CRITICAL, 7)],  # NORMAL must be 0
-        [(NORMAL, 0), (WATCH, 5), (WARNING, 5), (CRITICAL, 7)],  # not strictly increasing
-        [(NORMAL, 0), (WATCH, 6), (WARNING, 5), (CRITICAL, 7)],  # decreasing
-        [(NORMAL, 0), (WATCH, -1), (WARNING, 5), (CRITICAL, 7)],  # negative
+        [(NORMAL, 0), (WATCH, 3), (WARNING, 5), (CRITICAL, 7)],  # former 4th level refused
+        [(NORMAL, 1), (WATCH, 5), (CRITICAL, 7)],  # NORMAL must be 0
+        [(NORMAL, 0), (WATCH, 7), (CRITICAL, 7)],  # not strictly increasing
+        [(NORMAL, 0), (WATCH, 8), (CRITICAL, 7)],  # decreasing
+        [(NORMAL, 0), (WATCH, -1), (CRITICAL, 7)],  # negative
         [],
     ],
 )
@@ -69,8 +70,7 @@ def test_range_labels_follow_frontend_rule() -> None:
         min_alert_level=WATCH,
         notify_in_app=True,
     )
-    assert config.range_label(WATCH) == "3–4 con/bẫy"
-    assert config.range_label(WARNING) == "5–6 con/bẫy"
+    assert config.range_label(WATCH) == "5–6 con/bẫy"
     assert config.range_label(CRITICAL) == "≥ 7 con/bẫy"
     assert config.levels == DEMO
 

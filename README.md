@@ -120,7 +120,7 @@ theo vai trò: [API_SPECIFICATION.md §3](docs/api/API_SPECIFICATION.md).
 ## 7a. Demo login và dữ liệu demo (BE-06)
 
 Seed dữ liệu demo (vùng Cao Phong, 1 vườn, 2 lô, 2 trạm `OFFLINE`/chưa đồng bộ, cấu hình, phiên bẫy
-đang hoạt động, cài đặt, ngưỡng DEMO_DEFAULT 0/3/5/7). Lệnh **tường minh**, idempotent, một
+đang hoạt động, cài đặt, ngưỡng DEMO_DEFAULT 3 mức 0/5/7). Lệnh **tường minh**, idempotent, một
 transaction, chỉ thêm bản ghi còn thiếu (không ghi đè chỉnh sửa, không xóa), từ chối
 `APP_ENV=production`; không tạo detection, cảnh báo, ảnh hay telemetry giả. Chạy từ host (image
 backend không chứa `scripts/`) sau migration:
@@ -222,7 +222,8 @@ curl -s -X DELETE -H "$H" $API/detections/<id-nháp>       # bỏ kết quả nh
 ## 7c. Cảnh báo, nhật ký, bảo trì, báo cáo, cài đặt, thông báo (BE-08)
 
 Cảnh báo **chỉ** phát sinh khi xác nhận (`VERIFIED`/`ADJUSTED`) một kết quả có số rầy đạt ngưỡng
-`WATCH` trở lên (mục 7b) — ngưỡng đọc từ `GET /settings` (DEMO_DEFAULT 0/3/5/7, chưa được chuyên gia
+`WATCH` trở lên (mục 7b) — ngưỡng đọc từ `GET /settings` (3 mức NORMAL/WATCH/CRITICAL, DEMO_DEFAULT
+0/5/7, chưa được chuyên gia
 xác nhận). Response xác nhận có `alert`; mỗi trạm tối đa một cảnh báo mở, mức tăng cập nhật cảnh báo
 đang mở, không tự đóng. Quy tắc: [DETECTION_WORKFLOW.md §9](docs/api/DETECTION_WORKFLOW.md).
 
@@ -393,7 +394,7 @@ Nguyên tắc: đổi giá trị trong dịch vụ trước, cập nhật `.env`
 
 ## 16. Chưa triển khai / giới hạn
 
-- Ngưỡng cảnh báo là DEMO_DEFAULT (0/3/5/7), chưa được chuyên gia xác nhận. Cảnh báo chỉ hướng dẫn kiểm tra thực địa — không đưa tên thuốc/liều lượng.
+- Ngưỡng cảnh báo 3 mức, DEMO_DEFAULT (0/5/7), chưa được chuyên gia xác nhận. Cảnh báo chỉ hướng dẫn kiểm tra thực địa — không đưa tên thuốc/liều lượng.
 - Hai detection `VERIFIED` có trên development từ BE-07 (trước alert engine) **không** có cảnh báo; không tự đối soát (D08).
 - Báo cáo backend xuất CSV (UTF-8); PDF/XLSX phía backend không có (frontend in/PDF phía trình duyệt).
 - Cấu hình/lịch chụp chỉ là trạng thái mong muốn — không gửi xuống thiết bị.

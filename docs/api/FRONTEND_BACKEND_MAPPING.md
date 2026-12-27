@@ -184,3 +184,10 @@ Mọi mục ADAPT đã được thực hiện ở frontend `bc15102_fe`, không 
 | Báo cáo | Ghi chú "Kỳ báo cáo có N quan sát lịch sử DEMO" | Hiển thị trong `disclaimer` | H07 |
 
 Mock mode không đổi hành vi (không có cờ → giao diện chế độ thường).
+
+## 8. Cảnh báo 3 mức (2026-12-27, quyết định PO)
+
+| Mục | Backend | Frontend |
+|---|---|---|
+| Mức cảnh báo | Chỉ cấu hình/phát sinh `NORMAL`, `WATCH`, `CRITICAL`; `WARNING` giữ cho dữ liệu cũ (không migration). SET-02 nhận đúng 3 mức và xóa dòng `WARNING` cũ; SET-03 `minAlertLevel` ∈ `WATCH`/`CRITICAL`. Seed DEMO_DEFAULT `0/5/7` | Patch PO "Sửa web 3 mức": `RISK_LEVELS` 3 mức, chọn mức tối thiểu `WATCH`/`CRITICAL`, trang đăng nhập "3 cấp độ", mock seed `0/5/7`, `DB_VERSION = 4`. `RISK_META.WARNING` giữ để hiển thị dữ liệu cũ |
+

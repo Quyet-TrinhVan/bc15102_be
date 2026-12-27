@@ -417,7 +417,7 @@ flowchart LR
 
 - Restart backend làm mất toàn bộ demo sessions (khi có); chỉ chạy một worker; không scale ngang.
 - PostgreSQL và MinIO không có transaction chung: ảnh đính kèm/tệp báo cáo dùng bồi hoàn (xóa object khi DB lỗi, log key); process chết giữa hai bước có thể để lại object mồ côi (đối soát DEFERRED).
-- Ngưỡng cảnh báo là DEMO_DEFAULT (0/3/5/7), chưa được chuyên gia xác nhận.
+- Ngưỡng cảnh báo 3 mức (NORMAL/WATCH/CRITICAL), DEMO_DEFAULT 0/5/7 (trước 27/12/2026: 4 mức 0/3/5/7), chưa được chuyên gia xác nhận.
 - Inference in-process chia sẻ CPU/RAM với API; latency/memory không đo (ngoài phạm vi theo quyết định PO).
 - Backend không có số liệu accuracy riêng (PO: model đã validate trong giai đoạn training).
 - `python-multipart` đã được PO phê duyệt và cài ở BE-07 (D06). Mỗi dependency mới cần PO phê duyệt trong task tương ứng.

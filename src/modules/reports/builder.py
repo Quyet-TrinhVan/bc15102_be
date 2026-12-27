@@ -40,6 +40,7 @@ from src.modules.common import (
     DEMO_DEFAULT_MARKER,
     LOCAL_TZ,
     RISK_ORDER,
+    THRESHOLD_LEVELS,
     field_invalid,
     level_for_count,
 )
@@ -512,6 +513,7 @@ class ReportBuilder:
                     }
                     for level in RISK_ORDER
                     if level is not RiskLevel.NORMAL
+                    and (level in THRESHOLD_LEVELS or any(a.level is level for a in alerts))
                 ],
             )
             columns = [

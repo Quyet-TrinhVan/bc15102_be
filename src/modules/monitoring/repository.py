@@ -34,7 +34,7 @@ from src.db.models.enums import (
     TrapSessionStatus,
     VerificationStatus,
 )
-from src.modules.common import OBSERVATION_STATUSES
+from src.modules.common import OBSERVATION_STATUSES, THRESHOLD_LEVELS
 
 
 @dataclass(frozen=True, slots=True)
@@ -303,7 +303,11 @@ class MonitoringRepository:
         return list((await self.session.scalars(query)).all())
 
     async def thresholds(self) -> list[ThresholdRow]:
-        rows = await self.session.scalars(select(AlertThreshold).order_by(AlertThreshold.min_count))
+        rows = await self.session.scalars(
+            select(AlertThreshold)
+            .where(AlertThreshold.level.in_(THRESHOLD_LEVELS))
+            .order_by(AlertThreshold.min_count)
+        )
         return [
             ThresholdRow(RiskLevel(row.level), int(row.min_count), row.label, row.description)
             for row in rows

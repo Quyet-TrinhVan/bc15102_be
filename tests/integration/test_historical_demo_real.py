@@ -434,7 +434,7 @@ async def test_monitoring_reports_and_alerts_use_the_observation_moment(env: Env
     assert rejected["confirmed"]["record"] is None
 
     # T35: historical observations (closed DEMO sessions) never raise a current alert,
-    # even above the WARNING/CRITICAL thresholds.
+    # even above the WATCH/CRITICAL thresholds.
     for result in (later["confirmed"], adjusted):
         assert result["alert"] is None
     assert await count(settings, "alerts") == 0 and await count(settings, "notifications") == 0
@@ -495,7 +495,7 @@ async def test_monitoring_reports_and_alerts_use_the_observation_moment(env: Env
     # T36: a normal current observation still drives the alert engine.
     current = await env.observe(synthetic_jpeg(12), None, 6)
     alert = current["confirmed"]["alert"]
-    assert alert is not None and alert["level"] == "WARNING"
+    assert alert is not None and alert["level"] == "WATCH"
     assert await count(settings, "alerts") == 1
     await _assert_session_integrity(settings)
 

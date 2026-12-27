@@ -209,7 +209,7 @@ def test_seed_creates_demo_master_data_once(client: TestClient, settings: Settin
         "stations": 2,
         "station_configs": 2,
         "trap_sessions": 2,
-        "alert_thresholds": 4,
+        "alert_thresholds": 3,
         "app_settings": 1,
     }
     assert all(first.before[name] == 0 for name in SEEDED_TABLES)
@@ -274,8 +274,7 @@ def test_seed_thresholds_are_marked_demo_default(settings: Settings, clean: None
     rows = asyncio.run(thresholds())
     assert [(r.level, r.min_count) for r in rows] == [
         ("NORMAL", 0),
-        ("WATCH", 3),
-        ("WARNING", 5),
+        ("WATCH", 5),
         ("CRITICAL", 7),
     ]
     assert all("DEMO_DEFAULT" in r.description for r in rows)

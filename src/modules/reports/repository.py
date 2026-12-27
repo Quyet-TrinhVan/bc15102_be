@@ -17,6 +17,7 @@ from src.db.models import (
     Report,
     Station,
 )
+from src.modules.common import THRESHOLD_LEVELS
 
 
 class ReportRepository:
@@ -129,5 +130,9 @@ class ReportRepository:
         return list((await self.session.scalars(query)).all())
 
     async def thresholds(self) -> list[AlertThreshold]:
-        query = select(AlertThreshold).order_by(AlertThreshold.min_count)
+        query = (
+            select(AlertThreshold)
+            .where(AlertThreshold.level.in_(THRESHOLD_LEVELS))
+            .order_by(AlertThreshold.min_count)
+        )
         return list((await self.session.scalars(query)).all())

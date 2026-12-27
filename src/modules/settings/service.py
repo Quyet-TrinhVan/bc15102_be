@@ -1,8 +1,9 @@
 """Settings use cases (SET-01..04) and the validated alert configuration used by
 the alert engine (BE-08, D02/D03).
 
-- Thresholds live in ``alert_thresholds`` (DEMO_DEFAULT 0/3/5/7 seeded by
-  ``scripts.seed_demo``); nothing is hard-coded here. A missing or invalid set is
+- Thresholds live in ``alert_thresholds``: three levels NORMAL / WATCH / CRITICAL
+  (DEMO_DEFAULT 0/5/7 seeded by ``scripts.seed_demo``; PO decision 27/12/2026);
+  nothing is hard-coded here. A missing or invalid set is
   a clear error (``503 THRESHOLDS_NOT_CONFIGURED``), never a silent fallback.
 - Changing thresholds never rewrites history: alerts keep the level and threshold
   snapshot taken when they were raised; observation risk levels are computed with
@@ -26,7 +27,13 @@ from configs.exceptions import (
 from src.core.security import CurrentUser
 from src.db.models import AlertThreshold, AppSettings
 from src.db.models.enums import ActivityKind, RiskLevel
-from src.modules.common import DEMO_DEFAULT_MARKER, RISK_ORDER, new_activity
+from src.modules.common import (
+    ALERT_LEVELS,
+    DEMO_DEFAULT_MARKER,
+    RISK_ORDER,
+    THRESHOLD_LEVELS,
+    new_activity,
+)
 from src.modules.settings.repository import SettingsRepository
 from src.modules.settings.schemas import (
     AlertThresholdItem,
@@ -51,7 +58,7 @@ class Threshold:
 class AlertConfig:
     """Validated configuration read inside the caller's transaction."""
 
-    thresholds: tuple[Threshold, ...]  # NORMAL, WATCH, WARNING, CRITICAL
+    thresholds: tuple[Threshold, ...]  # THRESHOLD_LEVELS order: NORMAL, WATCH, CRITICAL
     min_alert_level: RiskLevel
     notify_in_app: bool
 
@@ -64,7 +71,7 @@ class AlertConfig:
 
     def range_label(self, level: RiskLevel) -> str:
         """``"3–4 con/bẫy"`` / ``"≥ 7 con/bẫy"`` (frontend ``thresholdRangeLabel``)."""
-        index = RISK_ORDER.index(level)
+        index = next(i for i, t in enumerate(self.thresholds) if t.level is level)
         current = self.thresholds[index].min_count
         if index + 1 >= len(self.thresholds):
             return f"≥ {current} con/bẫy"
@@ -75,23 +82,30 @@ class AlertConfig:
 def threshold_errors(items: Sequence[tuple[RiskLevel, int]]) -> list[str]:
     """Problems of a full threshold set (empty list = valid).
 
-    Rules: exactly the four levels, each once; ``NORMAL`` starts at 0; values are
-    non-negative and strictly increasing NORMAL < WATCH < WARNING < CRITICAL.
+    Rules: exactly the three levels of ``THRESHOLD_LEVELS``, each once; ``NORMAL``
+    starts at 0; values are non-negative and strictly increasing
+    NORMAL < WATCH < CRITICAL.
     """
     errors: list[str] = []
     levels = [level for level, _ in items]
-    if sorted(levels, key=RISK_ORDER.index) != list(RISK_ORDER):
-        errors.append("Cần đúng 4 mức: NORMAL, WATCH, WARNING, CRITICAL (mỗi mức một lần).")
+    if sorted(levels, key=RISK_ORDER.index) != list(THRESHOLD_LEVELS):
+        errors.append("Cần đúng 3 mức: NORMAL, WATCH, CRITICAL (mỗi mức một lần).")
         return errors
     by_level = dict(items)
     if any(value < 0 for value in by_level.values()):
         errors.append("Ngưỡng không được âm.")
     if by_level[RiskLevel.NORMAL] != 0:
         errors.append('Mức "Bình thường" phải bắt đầu từ 0.')
-    ordered = [by_level[level] for level in RISK_ORDER]
+    ordered = [by_level[level] for level in THRESHOLD_LEVELS]
     if any(later <= earlier for earlier, later in zip(ordered, ordered[1:], strict=False)):
         errors.append("Ngưỡng của mức sau phải lớn hơn mức trước.")
     return errors
+
+
+def _configurable(rows: Sequence[AlertThreshold]) -> list[AlertThreshold]:
+    """Rows of ``THRESHOLD_LEVELS`` only: a leftover ``WARNING`` row of a database
+    seeded before the 3-level change is ignored (and removed by the next SET-02)."""
+    return [row for row in rows if RiskLevel(row.level) in THRESHOLD_LEVELS]
 
 
 def _invalid_thresholds(errors: Sequence[str]) -> BusinessValidationException:
@@ -124,7 +138,7 @@ class SettingsService:
         Raises ``503 THRESHOLDS_NOT_CONFIGURED`` / ``SETTINGS_NOT_CONFIGURED``:
         the alert engine never guesses a threshold.
         """
-        rows = await self.repo.thresholds()
+        rows = _configurable(await self.repo.thresholds())
         items = [(RiskLevel(row.level), int(row.min_count)) for row in rows]
         if threshold_errors(items):
             raise ServiceUnavailableException(ErrorCode.THRESHOLDS_NOT_CONFIGURED)
@@ -135,7 +149,7 @@ class SettingsService:
         return AlertConfig(
             thresholds=tuple(
                 Threshold(level, int(by_level[level].min_count), by_level[level].label)
-                for level in RISK_ORDER
+                for level in THRESHOLD_LEVELS
             ),
             min_alert_level=RiskLevel(settings.min_alert_level),
             notify_in_app=settings.notify_in_app,
@@ -150,7 +164,8 @@ class SettingsService:
     async def update_thresholds(
         self, user: CurrentUser, payload: ThresholdsUpdateRequest
     ) -> AppSettingsResponse:
-        """Replace the four thresholds atomically (all or nothing)."""
+        """Replace the three thresholds atomically (all or nothing); a stored row of
+        a level outside ``THRESHOLD_LEVELS`` (the former ``WARNING``) is removed."""
         items = payload.thresholds
         errors = threshold_errors([(item.level, item.min_count) for item in items])
         if errors:
@@ -163,6 +178,9 @@ class SettingsService:
             existing = {
                 RiskLevel(row.level): row for row in await self.repo.thresholds(for_update=True)
             }
+            for level, stale in existing.items():
+                if level not in THRESHOLD_LEVELS:
+                    await self.repo.delete(stale)
             for item in items:
                 row = existing.get(item.level)
                 if row is None:
@@ -173,6 +191,9 @@ class SettingsService:
                 row.description = item.description
                 row.updated_by = user.id
                 row.updated_at = now
+            if settings.min_alert_level == RiskLevel.WARNING:
+                # The former middle level no longer exists: the nearest stricter one.
+                settings.min_alert_level = RiskLevel.CRITICAL
             settings.updated_by = user.id
             settings.updated_at = now
             ordered = sorted(items, key=lambda item: RISK_ORDER.index(item.level))
@@ -193,6 +214,18 @@ class SettingsService:
     async def update_notifications(
         self, user: CurrentUser, payload: NotificationSettingsSchema
     ) -> AppSettingsResponse:
+        if payload.min_alert_level not in ALERT_LEVELS:
+            raise BusinessValidationException(
+                ErrorCode.VALIDATION_ERROR,
+                details=[
+                    {
+                        "field": "minAlertLevel",
+                        "location": "body",
+                        "code": "INVALID_ALERT_LEVEL",
+                        "message": "Mức tối thiểu phải là WATCH hoặc CRITICAL.",
+                    }
+                ],
+            )
         async with self.session.begin():
             settings = await self._settings_for_update()
             settings.notify_in_app = payload.in_app
@@ -249,7 +282,7 @@ class SettingsService:
         return settings
 
     async def _response(self) -> AppSettingsResponse:
-        rows = await self.repo.thresholds()
+        rows = _configurable(await self.repo.thresholds())
         if not rows:
             raise ServiceUnavailableException(ErrorCode.THRESHOLDS_NOT_CONFIGURED)
         settings = await self.repo.app_settings()

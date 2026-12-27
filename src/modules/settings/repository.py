@@ -28,3 +28,7 @@ class SettingsRepository:
 
     def add(self, *rows: object) -> None:
         self.session.add_all(rows)
+
+    async def delete(self, row: AlertThreshold) -> None:
+        await self.session.delete(row)
+        await self.session.flush()

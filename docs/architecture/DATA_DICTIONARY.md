@@ -488,7 +488,7 @@ Pest count at which a risk level starts (frontend `AlertThreshold`).
 
 | Column | Type | Null | Default | Key | Constraint | Ý nghĩa | Frontend |
 |---|---|---|---|---|---|---|---|
-| `level` | VARCHAR(32) | NO |  | PK | NORMAL, WATCH, WARNING, CRITICAL | Mức rủi ro (khóa chính). | `AlertThreshold.level` |
+| `level` | VARCHAR(32) | NO |  | PK | NORMAL, WATCH, WARNING, CRITICAL | Mức rủi ro (khóa chính). Từ 27/12/2026 chỉ cấu hình NORMAL, WATCH, CRITICAL; dòng WARNING cũ bị bỏ qua và xóa khi lưu ngưỡng. | `AlertThreshold.level` |
 | `label` | VARCHAR(100) | NO |  |  |  | Nhãn hiển thị. | `label` |
 | `min_count` | INTEGER | NO |  |  |  | Số rầy/bẫy tối thiểu của mức; NORMAL = 0. | `minCount` |
 | `description` | TEXT | NO | `''` |  |  | Mô tả. | `description` |
@@ -510,7 +510,7 @@ Single-row application settings (frontend `NotificationSettings` and `Monitoring
 | `notify_in_app` | BOOLEAN | NO |  |  |  | Tạo thông báo trong ứng dụng. | `notifications.inApp` |
 | `notify_email_simulated` | BOOLEAN | NO |  |  |  | Tùy chọn lưu trữ; không gửi email. | `notifications.emailSimulated` |
 | `notify_sms_simulated` | BOOLEAN | NO |  |  |  | Tùy chọn lưu trữ; không gửi SMS. | `notifications.smsSimulated` |
-| `min_alert_level` | VARCHAR(32) | NO |  |  | NORMAL, WATCH, WARNING, CRITICAL | Mức tối thiểu phát sinh cảnh báo. | `notifications.minAlertLevel` |
+| `min_alert_level` | VARCHAR(32) | NO |  |  | NORMAL, WATCH, WARNING, CRITICAL | Mức tối thiểu phát sinh cảnh báo (API chỉ nhận WATCH, CRITICAL từ 27/12/2026). | `notifications.minAlertLevel` |
 | `daily_digest` | BOOLEAN | NO |  |  |  | Bật tóm tắt hằng ngày (chưa triển khai gửi). | `notifications.dailyDigest` |
 | `digest_time` | TIME WITHOUT TIME ZONE | NO |  |  |  | Giờ tóm tắt. | `notifications.digestTime` |
 | `default_capture_times` | TIME WITHOUT TIME ZONE[] | NO |  |  |  | Giờ chụp mặc định. | `schedule.defaultCaptureTimes` |

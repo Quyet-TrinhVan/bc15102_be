@@ -31,7 +31,7 @@ from src.db.models import (
     TrapSession,
 )
 from src.db.models.enums import RiskLevel, TrapSessionOrigin, TrapSessionStatus
-from src.modules.common import OBSERVATION_STATUSES
+from src.modules.common import OBSERVATION_STATUSES, THRESHOLD_LEVELS
 
 TRAP_COUNT = Detection.verified_count
 
@@ -262,7 +262,11 @@ class StationRepository:
         return {int(sid): (int(count), int(peak or 0)) for sid, count, peak in rows.all()}
 
     async def thresholds(self) -> list[tuple[RiskLevel, int]]:
-        rows = await self.session.execute(select(AlertThreshold.level, AlertThreshold.min_count))
+        rows = await self.session.execute(
+            select(AlertThreshold.level, AlertThreshold.min_count).where(
+                AlertThreshold.level.in_(THRESHOLD_LEVELS)
+            )
+        )
         return [(RiskLevel(level), int(min_count)) for level, min_count in rows.all()]
 
     async def add(self, *objects: Any) -> None:

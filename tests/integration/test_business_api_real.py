@@ -191,40 +191,41 @@ async def _alert_rows(settings: Settings) -> list[dict[str, Any]]:
 # ============================================================== alert engine
 async def test_alert_raised_escalated_never_auto_resolved(env: Env) -> None:
     settings = env.settings
-    below = await env.observe(2, days_ago=6)  # NORMAL (< WATCH 3): no alert
+    below = await env.observe(2, days_ago=6)  # NORMAL (< WATCH 5): no alert
     assert below["alert"] is None and below["record"]["riskLevel"] == "NORMAL"
     assert await count(settings, "alerts") == 0
 
-    watch = await env.observe(3, days_ago=5)
+    watch = await env.observe(5, days_ago=5)
     alert = watch["alert"]
-    assert alert["level"] == "WATCH" and alert["status"] == "NEW" and alert["pestCount"] == 3
+    assert alert["level"] == "WATCH" and alert["status"] == "NEW" and alert["pestCount"] == 5
     assert alert["code"].startswith("CB-") and alert["detectionId"] == watch["detection"]["id"]
-    assert alert["thresholdLabel"] == "3–4 con/bẫy" and alert["thresholdMinCount"] == 3
+    assert alert["thresholdLabel"] == "5–6 con/bẫy" and alert["thresholdMinCount"] == 5
     assert [h["action"] for h in alert["history"]] == ["CREATED"]
     assert alert["history"][0]["byUserId"] is None  # system
     guidance = (alert["title"] + alert["message"]).lower()
     assert not any(word in guidance for word in ("thuốc", "liều", "phun", "ml/", "g/"))
     assert await count(settings, "notifications") == 1
 
-    same = await env.observe(4, days_ago=4)  # still WATCH: nothing changes
+    same = await env.observe(6, days_ago=4)  # still WATCH: nothing changes
     assert same["alert"] is None
     assert await count(settings, "alerts") == 1 and await count(settings, "notifications") == 1
 
-    up = await env.observe(6, days_ago=3)  # WARNING: escalate the open alert in place
-    assert up["alert"]["id"] == alert["id"] and up["alert"]["level"] == "WARNING"
-    assert up["alert"]["pestCount"] == 6 and up["alert"]["detectionId"] == up["detection"]["id"]
+    up = await env.observe(8, days_ago=3)  # CRITICAL: escalate the open alert in place
+    assert up["alert"]["id"] == alert["id"] and up["alert"]["level"] == "CRITICAL"
+    assert up["alert"]["pestCount"] == 8 and up["alert"]["detectionId"] == up["detection"]["id"]
     assert [h["action"] for h in up["alert"]["history"]] == ["CREATED", "UPDATED"]
     assert await count(settings, "alerts") == 1 and await count(settings, "notifications") == 2
 
     down = await env.observe(1, days_ago=2)  # count drops: no auto-resolve
     assert down["alert"] is None
     rows = await _alert_rows(settings)
-    assert len(rows) == 1 and rows[0]["status"] == "NEW" and rows[0]["level"] == "WARNING"
+    assert len(rows) == 1 and rows[0]["status"] == "NEW" and rows[0]["level"] == "CRITICAL"
 
     late = await env.observe(9, days_ago=10)  # late photo, older than the latest: ignored
     assert late["alert"] is None and late["record"]["riskLevel"] == "CRITICAL"
     rows = await _alert_rows(settings)
-    assert len(rows) == 1 and rows[0]["level"] == "WARNING"
+    assert len(rows) == 1 and rows[0]["level"] == "CRITICAL"
+    assert all(row["level"] != "WARNING" for row in rows)  # 3 levels: never produced
 
     rejected = await env.observe(9, days_ago=0.5, verification="REJECTED")
     assert rejected["alert"] is None and rejected["record"] is None
@@ -236,7 +237,7 @@ async def test_alert_raised_escalated_never_auto_resolved(env: Env) -> None:
 
 
 async def test_resolved_alert_allows_a_new_episode_and_retry_is_idempotent(env: Env) -> None:
-    first = await env.observe(3, days_ago=4)
+    first = await env.observe(5, days_ago=4)
     alert_id = first["alert"]["id"]
     tech = env.h["TECHNICIAN"]
     resolved = await env.client.post(
@@ -245,7 +246,7 @@ async def test_resolved_alert_allows_a_new_episode_and_retry_is_idempotent(env: 
         json={"status": "RESOLVED", "note": "Đã kiểm tra thực địa"},
     )
     assert resolved.status_code == 200, resolved.text
-    analyzed = await env.analyze(3, days_ago=3)
+    analyzed = await env.analyze(5, days_ago=3)
     payload = confirm_payload(analyzed, "VERIFIED")
     url = f"/api/v1/detections/{analyzed['detection']['id']}/confirm"
     created = await env.client.post(url, headers=env.h["FARMER"], json=payload)
@@ -318,7 +319,7 @@ async def test_invalid_thresholds_fail_confirmation_without_side_effects(env: En
     assert await count(env.settings, "alerts") == 0
     settings_response = await env.client.get("/api/v1/settings", headers=env.h["ADMIN"])
     assert settings_response.status_code == 200
-    assert len(settings_response.json()["thresholds"]) == 3
+    assert len(settings_response.json()["thresholds"]) == 2
 
 
 async def test_min_alert_level_and_in_app_option_are_respected(env: Env) -> None:
@@ -329,11 +330,17 @@ async def test_min_alert_level_and_in_app_option_are_respected(env: Env) -> None
         headers=admin,
         json={**current, "minAlertLevel": "WARNING", "inApp": False},
     )
+    assert updated.status_code == 422  # the former middle level no longer exists
+    updated = await env.client.put(
+        "/api/v1/settings/notifications",
+        headers=admin,
+        json={**current, "minAlertLevel": "CRITICAL", "inApp": False},
+    )
     assert updated.status_code == 200
-    watch = await env.observe(4, days_ago=2)
-    assert watch["alert"] is None  # WATCH < minimum WARNING
-    warning = await env.observe(5, days_ago=1)
-    assert warning["alert"]["level"] == "WARNING"
+    watch = await env.observe(6, days_ago=2)
+    assert watch["alert"] is None  # WATCH < minimum CRITICAL
+    critical = await env.observe(7, days_ago=1)
+    assert critical["alert"]["level"] == "CRITICAL"
     assert await count(env.settings, "notifications") == 0  # in-app notifications off
 
 
@@ -457,7 +464,7 @@ async def test_alert_list_detail_and_lifecycle(env: Env) -> None:
 async def test_alert_attachments_are_validated_stored_and_compensated(
     env: Env, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    alert_id = (await env.observe(3, days_ago=1))["alert"]["id"]
+    alert_id = (await env.observe(5, days_ago=1))["alert"]["id"]
     farmer = env.h["FARMER"]
     url = f"/api/v1/alerts/{alert_id}/attachments"
 
@@ -527,7 +534,7 @@ async def test_alert_attachments_are_validated_stored_and_compensated(
 
 # ============================================================== journals
 async def test_journals_crud_cross_farm_and_alert_link(env: Env) -> None:
-    alert_id = (await env.observe(3, days_ago=1))["alert"]["id"]
+    alert_id = (await env.observe(5, days_ago=1))["alert"]["id"]
     farmer, tech, admin = env.h["FARMER"], env.h["TECHNICIAN"], env.h["ADMIN"]
     station = (await env.client.get(f"/api/v1/stations/{env.stations[0]}", headers=farmer)).json()
     farm_id, plot_id = station["station"]["farmId"], station["station"]["plotId"]
@@ -852,7 +859,8 @@ async def test_settings_permissions_validation_and_history(env: Env) -> None:
     raised = (await env.observe(6, days_ago=1))["alert"]
     admin, tech, farmer = env.h["ADMIN"], env.h["TECHNICIAN"], env.h["FARMER"]
     current = (await env.client.get("/api/v1/settings", headers=farmer)).json()
-    assert [t["minCount"] for t in current["thresholds"]] == [0, 3, 5, 7]
+    assert [t["minCount"] for t in current["thresholds"]] == [0, 5, 7]
+    assert [t["level"] for t in current["thresholds"]] == ["NORMAL", "WATCH", "CRITICAL"]
     assert current["thresholdsDemoDefault"] is True
     text = str(current)
     for secret_key in ("PASSWORD", "SECRET", "/Users", "minio", "postgres"):
@@ -864,40 +872,48 @@ async def test_settings_permissions_validation_and_history(env: Env) -> None:
 
     url = "/api/v1/settings/thresholds"
     assert (
-        await env.client.put(url, headers=tech, json={"thresholds": with_counts(0, 4, 8, 12)})
+        await env.client.put(url, headers=tech, json={"thresholds": with_counts(0, 2, 6)})
     ).status_code == 403
+    four_levels = [*with_counts(0, 2, 6), {**thresholds[1], "level": "WARNING", "minCount": 4}]
     for bad in (
-        with_counts(1, 4, 8, 12),
-        with_counts(0, 8, 8, 12),
-        with_counts(0, 9, 8, 12),
-        with_counts(0, 4, 8, 12)[:3],
+        with_counts(1, 2, 6),
+        with_counts(0, 6, 6),
+        with_counts(0, 7, 6),
+        with_counts(0, 2, 6)[:2],
+        four_levels,  # the former 4-level set is refused
     ):
         response = await env.client.put(url, headers=admin, json={"thresholds": bad})
         assert response.status_code == 422 and error_code(response) == "INVALID_THRESHOLDS"
-    dup = with_counts(0, 4, 8, 12)
+    dup = with_counts(0, 2, 6)
     dup[2] = {**dup[2], "level": "WATCH"}
     assert (await env.client.put(url, headers=admin, json={"thresholds": dup})).status_code == 422
     unchanged = await query(
         env.settings, "SELECT min_count FROM alert_thresholds ORDER BY min_count"
     )
-    assert [r["min_count"] for r in unchanged] == [0, 3, 5, 7]
+    assert [r["min_count"] for r in unchanged] == [0, 5, 7]
 
-    ok = await env.client.put(url, headers=admin, json={"thresholds": with_counts(0, 4, 8, 12)})
-    assert ok.status_code == 200 and [t["minCount"] for t in ok.json()["thresholds"]] == [
-        0,
-        4,
-        8,
-        12,
-    ]
+    # A database seeded before the 3-level change still holds a WARNING row: it is
+    # ignored when read and removed by the next save.
+    await execute(
+        env.settings,
+        "INSERT INTO alert_thresholds"
+        " (level, label, min_count, description, updated_by, updated_at)"
+        " VALUES ('WARNING', 'Cảnh báo', 6, '', 'legacy', now())",
+    )
+    legacy = (await env.client.get("/api/v1/settings", headers=farmer)).json()
+    assert [t["level"] for t in legacy["thresholds"]] == ["NORMAL", "WATCH", "CRITICAL"]
+
+    ok = await env.client.put(url, headers=admin, json={"thresholds": with_counts(0, 2, 6)})
+    assert ok.status_code == 200 and [t["minCount"] for t in ok.json()["thresholds"]] == [0, 2, 6]
+    stored = await query(env.settings, "SELECT level FROM alert_thresholds ORDER BY min_count")
+    assert [r["level"] for r in stored] == ["NORMAL", "WATCH", "CRITICAL"]
     snapshot = await query(
         env.settings, "SELECT level, pest_count, threshold_min_count FROM alerts"
     )
-    assert snapshot == [
-        {"level": "WARNING", "pest_count": 6, "threshold_min_count": 5}
-    ]  # unchanged
+    assert snapshot == [{"level": "WATCH", "pest_count": 6, "threshold_min_count": 5}]  # unchanged
     alert_view = (await env.client.get(f"/api/v1/alerts/{raised['id']}", headers=farmer)).json()
-    assert alert_view["alert"]["level"] == "WARNING"
-    assert alert_view["record"]["riskLevel"] == "WATCH"  # observations use current thresholds
+    assert alert_view["alert"]["level"] == "WATCH"
+    assert alert_view["record"]["riskLevel"] == "CRITICAL"  # observations use current thresholds
 
     schedule = {
         "defaultCaptureTimes": ["17:00", "06:30"],
@@ -943,8 +959,8 @@ async def test_settings_permissions_validation_and_history(env: Env) -> None:
 
 # ============================================================== notifications
 async def test_notification_read_state_is_per_account(env: Env) -> None:
-    await env.observe(3, days_ago=2)  # raised
-    await env.observe(5, days_ago=1)  # escalated
+    await env.observe(5, days_ago=2)  # raised (WATCH)
+    await env.observe(7, days_ago=1)  # escalated (CRITICAL)
     farmer, tech = env.h["FARMER"], env.h["TECHNICIAN"]
     listed = (await env.client.get("/api/v1/notifications", headers=farmer)).json()
     assert len(listed) == 2 and all(n["read"] is False for n in listed)

@@ -11,8 +11,8 @@ Isolated test database::
 What it creates (DEMO data, taken from the frontend "Vườn cam Cao Phong" seed;
 not operational data): one region, one farm, two plots, two stations with their
 desired configuration, one ACTIVE trap session per station, the alert
-thresholds NORMAL 0 / WATCH 3 / WARNING 5 / CRITICAL 7 (DEMO_DEFAULT, Owner
-decision OD-05; not validated by an agronomist) and the application settings.
+thresholds NORMAL 0 / WATCH 5 / CRITICAL 7 (3 levels, PO decision 27/12/2026;
+DEMO_DEFAULT, Owner decision OD-05; not validated by an agronomist) and the application settings.
 
 Rules:
 - Never runs at application startup; refused when ``APP_ENV=production``.
@@ -170,10 +170,9 @@ THRESHOLDS = [
     (
         RiskLevel.WATCH,
         "Cần theo dõi",
-        3,
+        5,
         "Mật độ bắt đầu tăng, kiểm tra lộc non và theo dõi sát diễn biến.",
     ),
-    (RiskLevel.WARNING, "Cảnh báo", 5, "Mật độ tăng rõ, cần kiểm tra và xác minh thực địa."),
     (
         RiskLevel.CRITICAL,
         "Cảnh báo cao",

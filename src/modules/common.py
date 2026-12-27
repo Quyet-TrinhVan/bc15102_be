@@ -29,12 +29,25 @@ OBSERVATION_STATUSES: tuple[VerificationStatus, ...] = (
 # thresholds are demo defaults, not validated by an agronomist.
 DEMO_DEFAULT_MARKER = "DEMO_DEFAULT"
 
+# Severity order of every stored level. ``WARNING`` stays a valid stored value so alerts
+# raised before the 3-level change keep displaying and sorting correctly.
 RISK_ORDER: tuple[RiskLevel, ...] = (
     RiskLevel.NORMAL,
     RiskLevel.WATCH,
     RiskLevel.WARNING,
     RiskLevel.CRITICAL,
 )
+
+# Configurable alert levels (PO decision 27/12/2026: 3 levels). Thresholds, the alert
+# engine and observation risk levels use only these; ``WARNING`` is never produced.
+THRESHOLD_LEVELS: tuple[RiskLevel, ...] = (
+    RiskLevel.NORMAL,
+    RiskLevel.WATCH,
+    RiskLevel.CRITICAL,
+)
+
+# Lowest levels a notification minimum may take (``NORMAL`` never raises an alert).
+ALERT_LEVELS: tuple[RiskLevel, ...] = THRESHOLD_LEVELS[1:]
 
 
 def level_for_count(count: int, thresholds: Iterable[tuple[RiskLevel, int]]) -> RiskLevel:

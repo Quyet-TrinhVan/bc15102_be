@@ -278,14 +278,19 @@ chính xác; cộng dồn qua các phiên khác nhau như một bẫy.
 
 ### 9.1. Mức và ngưỡng
 
-- Mức: `NORMAL`, `WATCH`, `WARNING`, `CRITICAL` (khớp frontend).
+- Mức (**3 mức** từ 27/12/2026, quyết định PO): `NORMAL` (Bình thường), `WATCH` (Cần theo dõi),
+  `CRITICAL` (Cảnh báo cao). `WARNING` (Cảnh báo) không còn được cấu hình hay phát sinh; giá trị này
+  vẫn hợp lệ trong DB để cảnh báo/thông báo cũ hiển thị đúng (không migration). Dòng `WARNING` còn sót
+  trong `alert_thresholds` (DB seed trước thay đổi) bị bỏ qua khi đọc và bị xóa ở lần lưu ngưỡng kế
+  tiếp; `minAlertLevel = WARNING` còn sót được đổi thành `CRITICAL` khi lưu ngưỡng.
 - Ngưỡng là **cấu hình** trong `alert_thresholds` (một dòng/mức), đọc từ PostgreSQL mỗi lần đánh giá,
   sửa qua `PUT /settings/thresholds` (chỉ ADMIN, D02). Không hardcode trong code hay migration.
-- Hợp lệ khi: đủ 4 mức, không trùng, không âm, `NORMAL = 0`, tăng nghiêm ngặt theo thứ tự mức. Cấu
+- Hợp lệ khi: đúng 3 mức `NORMAL`/`WATCH`/`CRITICAL`, không trùng, không âm, `NORMAL = 0`, tăng nghiêm ngặt theo thứ tự mức. Cấu
   hình thiếu/không hợp lệ (hoặc thiếu `app_settings`) → xác nhận trả 503 `THRESHOLDS_NOT_CONFIGURED`
   / `SETTINGS_NOT_CONFIGURED` và rollback toàn bộ (detection vẫn `PENDING`) — **không** fallback về
   giá trị mặc định.
-- Giá trị khởi tạo cho demo: bộ của frontend (`0 / 3 / 5 / 7` con/bẫy) với nhãn **DEMO_DEFAULT**
+- Giá trị khởi tạo cho demo: `0 / 5 / 7` con/bẫy (3 mức, theo patch frontend của PO 27/12/2026;
+  trước đó `0 / 3 / 5 / 7`) với nhãn **DEMO_DEFAULT**
   (OD-05, D03 BE-08), tạo bởi lệnh seed tường minh `scripts.seed_demo` (BE-06), mô tả mỗi mức có chú
   thích "[DEMO_DEFAULT — giá trị demo, chưa được chuyên gia xác nhận]". Không tuyên bố ngưỡng đã được
   kiểm chứng khoa học; báo cáo và `/settings` mang cờ/disclaimer DEMO_DEFAULT.
